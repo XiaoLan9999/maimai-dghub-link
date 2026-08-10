@@ -11,7 +11,8 @@ import time
 import urllib.request
 from datetime import datetime
 
-from installer import ensure_bridge_installed
+from installer import ensure_bridge_installed, inspect_bridge_installation
+from update_checker import check_for_updates
 try:
     import websockets
 except ImportError:
@@ -22,7 +23,7 @@ except ImportError:
 DEFAULT_CONFIG = {
     "game_package": "",
     "auto_detect_game": True,
-    "auto_install_bridge": True,
+    "install_bridge_now": False,
     "endpoint": "http://127.0.0.1:8891/events",
     "debug": False,
     "p1_enabled": True,
@@ -189,6 +190,10 @@ async def main():
     plugin_root = os.environ.get(
         "DGHUB_PLUGIN_ROOT", os.path.dirname(os.path.abspath(__file__))
     )
+    manifest_path = os.path.join(plugin_root, "manifest.json")
+    with open(manifest_path, encoding="utf-8") as manifest_file:
+        manifest = json.load(manifest_file)
+    plugin_version = str(manifest.get("version", ""))
     cfg = dict(DEFAULT_CONFIG)
     loop = asyncio.get_running_loop()
     event_queue = asyncio.Queue()
@@ -215,6 +220,11 @@ async def main():
     restart_notice = [False]
     last_status = [None]
     last_checked_at = [""]
+    update_state = {
+        "state": "pending",
+        "detail": "正在从 GitHub 检查插件更新",
+        "hint": "",
+    }
 
     async def report(ws):
         bridge_state = dict(install_state)
@@ -249,6 +259,13 @@ async def main():
                         "detail": "已连接 DGHub",
                     },
                     {
+                        "key": "plugin_update",
+                        "title": "DGHub 插件版本",
+                        "state": update_state["state"],
+                        "detail": update_state["detail"],
+                        "hint": update_state["hint"],
+                    },
+                    {
                         "key": "game_path",
                         "title": "当前游戏包体",
                         "state": bridge_state.get("path_state", "pending"),
@@ -257,9 +274,9 @@ async def main():
                     },
                     {
                         "key": "bridge_install",
-                        "title": "XiaoLanMaiBrdge 自动安装",
+                        "title": "XiaoLanMaiBrdge DLL 检测",
                         "state": bridge_state.get("state", "pending"),
-                        "detail": bridge_state.get("detail", "等待安装"),
+                        "detail": bridge_state.get("detail", "等待检测"),
                         "hint": bridge_state.get("hint", ""),
                     },
                     {
@@ -293,26 +310,56 @@ async def main():
         logged_backup = ""
         while True:
             try:
-                result = await asyncio.to_thread(
-                    ensure_bridge_installed,
+                inspection = await asyncio.to_thread(
+                    inspect_bridge_installation,
                     plugin_root,
                     cfg["game_package"],
                     bool(cfg["auto_detect_game"]),
-                    bool(cfg["auto_install_bridge"]),
                 )
+                result = inspection
+                approved = bool(cfg["install_bridge_now"])
+                if approved and inspection.get("needs_update"):
+                    result = await asyncio.to_thread(
+                        ensure_bridge_installed,
+                        plugin_root,
+                        inspection.get("package") or cfg["game_package"],
+                        False,
+                        True,
+                    )
+                    if result.get("state") in ("ok", "fail"):
+                        cfg["install_bridge_now"] = False
+                        await ws.send(json.dumps({
+                            "op": "set_config",
+                            "key": "install_bridge_now",
+                            "value": False,
+                        }, ensure_ascii=False))
+                elif approved and inspection.get("state") == "ok":
+                    cfg["install_bridge_now"] = False
+                    await ws.send(json.dumps({
+                        "op": "set_config",
+                        "key": "install_bridge_now",
+                        "value": False,
+                    }, ensure_ascii=False))
             except Exception as exc:
                 result = {
                     "state": "fail",
-                    "detail": "自动安装检查失败：" + str(exc),
+                    "detail": "桥接检测失败：" + str(exc),
                     "hint": "重新启用插件；若问题持续，请重新导入官方 ZIP",
                     "path_state": "pending",
-                    "path_detail": "自动安装检查异常",
+                    "path_detail": "桥接检测异常",
                     "package": "",
                     "detected": False,
                     "game_running": False,
                     "restart_required": False,
                     "backup": "",
                 }
+                if cfg.get("install_bridge_now"):
+                    cfg["install_bridge_now"] = False
+                    await ws.send(json.dumps({
+                        "op": "set_config",
+                        "key": "install_bridge_now",
+                        "value": False,
+                    }, ensure_ascii=False))
             install_state = result
             last_checked_at[0] = datetime.now().isoformat(timespec="seconds")
             if result.get("restart_required"):
@@ -340,6 +387,41 @@ async def main():
                 await asyncio.wait_for(install_wakeup.wait(), timeout=3.0)
             except asyncio.TimeoutError:
                 pass
+
+    async def update_loop(ws):
+        while True:
+            if os.environ.get("MAIMAI_LINK_DISABLE_UPDATE_CHECK") == "1":
+                update_state.update({
+                    "state": "pending",
+                    "detail": "测试环境未执行更新检查",
+                    "hint": "",
+                })
+                await report(ws)
+                return
+            try:
+                result = await asyncio.to_thread(check_for_updates, plugin_version)
+                if result["state"] == "update":
+                    update_state.update({
+                        "state": "warn",
+                        "detail": "发现新版本 {0}（当前 {1}）".format(
+                            result["latest_version"], plugin_version
+                        ),
+                        "hint": "下载：" + result["release_url"],
+                    })
+                else:
+                    update_state.update({
+                        "state": "ok",
+                        "detail": "当前 {0} 已是最新版".format(plugin_version),
+                        "hint": "更新来源：GitHub / XiaoLan9999/maimai-dghub-link",
+                    })
+            except Exception as exc:
+                update_state.update({
+                    "state": "warn",
+                    "detail": "暂时无法检查插件更新",
+                    "hint": "GitHub 检查失败：" + str(exc),
+                })
+            await report(ws)
+            await asyncio.sleep(6 * 60 * 60)
 
     async def trigger(ws, strength, duration, preset, label):
         strength = max(-100, min(100, as_int(strength)))
@@ -481,10 +563,6 @@ async def main():
 
     uri = "ws://{0}:{1}/ws/plugin?token={2}".format(host, port, token)
     async with websockets.connect(uri) as ws:
-        manifest_path = os.path.join(plugin_root, "manifest.json")
-        with open(manifest_path, encoding="utf-8") as manifest_file:
-            manifest = json.load(manifest_file)
-
         await ws.send(json.dumps({
             "op": "hello",
             "token": token,
@@ -497,6 +575,7 @@ async def main():
         await report(ws)
         processor = asyncio.create_task(process_events(ws))
         installer = asyncio.create_task(installer_loop(ws))
+        updater = asyncio.create_task(update_loop(ws))
         try:
             async for raw in ws:
                 message = json.loads(raw)
@@ -520,7 +599,7 @@ async def main():
                         elif key in (
                             "game_package",
                             "auto_detect_game",
-                            "auto_install_bridge",
+                            "install_bridge_now",
                         ):
                             install_wakeup.set()
                         elif key in ("p1_enabled", "p2_enabled"):
@@ -532,12 +611,17 @@ async def main():
             source.stop()
             processor.cancel()
             installer.cancel()
+            updater.cancel()
             try:
                 await processor
             except asyncio.CancelledError:
                 pass
             try:
                 await installer
+            except asyncio.CancelledError:
+                pass
+            try:
+                await updater
             except asyncio.CancelledError:
                 pass
 

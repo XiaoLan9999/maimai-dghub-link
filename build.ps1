@@ -47,6 +47,7 @@ if ($LASTEXITCODE -ne 0) {
 Copy-Item -LiteralPath (Join-Path $root "bridge\XiaoLanMaiBrdge.ini") -Destination $gameMod
 Copy-Item -LiteralPath (Join-Path $root "plugin\main.py") -Destination $pluginStage
 Copy-Item -LiteralPath (Join-Path $root "plugin\installer.py") -Destination $pluginStage
+Copy-Item -LiteralPath (Join-Path $root "plugin\update_checker.py") -Destination $pluginStage
 Copy-Item -LiteralPath (Join-Path $root "plugin\SOURCE.md") -Destination $pluginStage
 Copy-Item -LiteralPath $manifestPath -Destination $pluginStage
 Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $pluginStage

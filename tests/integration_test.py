@@ -86,7 +86,7 @@ async def main():
             "data": {
                 "endpoint": "http://127.0.0.1:{0}/events".format(sse_port),
                 "auto_detect_game": False,
-                "auto_install_bridge": False,
+                "install_bridge_now": False,
             },
         }))
 
@@ -123,6 +123,7 @@ async def main():
         "DGHUB_TOKEN": "integration-token",
         "DGHUB_PLUGIN_ROOT": str(PLUGIN.parent),
         "PYTHONPATH": str(TESTDEPS),
+        "MAIMAI_LINK_DISABLE_UPDATE_CHECK": "1",
     })
     process = await asyncio.create_subprocess_exec(
         sys.executable,

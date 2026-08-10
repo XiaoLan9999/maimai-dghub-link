@@ -29,6 +29,8 @@ def main():
     with zipfile.ZipFile(archive) as bundle:
         names = {name.replace("\\", "/") for name in bundle.namelist()}
         required = set(REQUIRED)
+        if expected_id == "maimai_link":
+            required.add("update_checker.py")
         if expected_id == "maimai_vrchat_osc":
             required.add("sse.py")
         assert required <= names, sorted(required - names)
@@ -53,6 +55,9 @@ def main():
         for field in section["fields"]
     }
     assert not any(key.startswith("osc_") for key in all_fields), all_fields
+    if expected_id == "maimai_link":
+        assert "auto_install_bridge" not in all_fields, all_fields
+        assert all_fields["install_bridge_now"]["default"] is False, all_fields
     if expected_id == "maimai_vrchat_osc":
         assert "settle_enabled" not in all_fields, all_fields
         assert "miss_strength" not in all_fields, all_fields

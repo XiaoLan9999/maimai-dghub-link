@@ -8,7 +8,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugin"))
 
-from installer import ensure_bridge_installed  # noqa: E402
+from installer import ensure_bridge_installed, inspect_bridge_installation  # noqa: E402
 
 
 def write_payload(plugin, version, content):
@@ -44,6 +44,11 @@ def main():
             "Enabled=true\nPort=8891\nPublishIntervalMs=175\n", encoding="utf-8"
         )
         (package / "MaiDGBridge.dghub.json").write_text("{}", encoding="utf-8")
+        legacy_inspection = inspect_bridge_installation(
+            str(plugin), str(package), auto_detect=False, running_packages=[]
+        )
+        assert legacy_inspection["state"] == "warn", legacy_inspection
+        assert legacy_inspection["needs_update"], legacy_inspection
         legacy_deferred = ensure_bridge_installed(
             str(plugin), str(package), auto_detect=False,
             running_packages=[str(package)],
@@ -74,6 +79,11 @@ def main():
         )
         assert second["state"] == "ok", second
         assert not second["backup"], second
+        current = inspect_bridge_installation(
+            str(plugin), str(package), auto_detect=False, running_packages=[]
+        )
+        assert current["state"] == "ok", current
+        assert not current["needs_update"], current
 
         write_payload(plugin, "1.2.0", b"equivalent bridge build")
         equivalent = ensure_bridge_installed(
@@ -121,8 +131,13 @@ def main():
         )
         assert switched["state"] == "warn", switched
         assert switched["detected"], switched
-        assert switched["restart_required"], switched
+        assert not switched["restart_required"], switched
         assert pathlib.Path(switched["package"]) == other_package, switched
+        assert not (other_package / "Mods" / "XiaoLanMaiBrdge.dll").exists()
+        switched_installed = ensure_bridge_installed(
+            str(plugin), str(other_package), auto_detect=False, running_packages=[]
+        )
+        assert switched_installed["state"] == "ok", switched_installed
         assert (other_package / "Mods" / "XiaoLanMaiBrdge.dll").is_file()
 
         write_payload(plugin, "1.4.3", b"older bundled bridge")
@@ -146,8 +161,13 @@ def main():
         assert compatible_newer["state"] == "ok", compatible_newer
         assert "1.4.10" in compatible_newer["detail"], compatible_newer
         assert newer_destination.read_bytes() == newer_dll
+        newer_inspection = inspect_bridge_installation(
+            str(plugin), str(other_package), auto_detect=False, running_packages=[]
+        )
+        assert newer_inspection["state"] == "ok", newer_inspection
+        assert newer_inspection["installed_version"] == "1.4.10", newer_inspection
 
-    print("installer ok: detect, switch, install, compatible newer bridge, deferral, backup, upgrade")
+    print("installer ok: read-only detection, explicit install, no runtime writes, backup")
 
 
 if __name__ == "__main__":

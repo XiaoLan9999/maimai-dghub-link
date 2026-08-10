@@ -18,22 +18,23 @@ Sinmai / MelonLoader
 
 ## 安装
 
-1. 在 DGHub 中导入 `maimai_link-1.4.6.zip`，然后启用插件。
-2. 如果游戏正在运行，插件会自动识别它的 `Package` 目录并安装内置桥接。安装完成后重启一次游戏，让 MelonLoader 加载桥接。
-3. 如果游戏尚未运行或没有自动识别，在插件配置的“游戏 Package 目录”中选择包含 `Sinmai.exe` 的目录，插件会立即安装。
+1. 在 DGHub 中导入 `maimai_link-1.4.7.zip`，然后启用插件。
+2. 在插件配置中选择包含 `Sinmai.exe` 的 `Package` 目录；插件会立即只读检测桥接 DLL。
+3. 如果启动检查提示缺失或版本较旧，先完全退出游戏，再勾选“确认安装/更新桥接 DLL”。安装成功后该开关会自动关闭。
 
-正常流程不再需要用户手动复制 DLL。自动安装器会：
+正常流程不需要用户手动复制 DLL。安全安装器会：
 
+- 默认只检测，不在后台静默写入；
 - 在安装前通过 SHA-256 校验内置桥接；
 - 将 `XiaoLanMaiBrdge.dll` 安装到 `Package/Mods`，仅在缺少时创建 `XiaoLanMaiBrdge.ini`；
 - 更新时保留用户已有的 INI 配置；
 - 将被替换的旧文件备份到 `Package/XiaoLanMaiBrdge.backups/<时间戳>`；
 - 自动迁移旧 `MaiDGBridge` DLL、INI 和安装标记，随后删除旧文件，确保游戏只加载一个桥接；
-- 游戏正在使用旧版 DLL 时不强行覆盖，关闭游戏后自动继续更新。
+- 游戏运行中不创建、覆盖或删除任何桥接文件；确认会保留到退出游戏后执行。
 
 自动识别只检查名为 `Sinmai.exe` 的运行进程，不会扫描整块硬盘。完成首次安装后，DGHub 和游戏的启动顺序不限，插件会自动重连。
 
-切换包体时，如果只有一个 `Sinmai.exe` 正在运行，插件会优先采用该进程所在的 `Package` 并更新旧配置路径。DGHub 当前插件接口不支持自定义操作按钮；配置页现有的“启动检查”入口会显示“maimai DX 桥接检查”，其内容由插件每 3 秒自动重检。插件也会保留由兼容程序安装的更高版本 XiaoLanMaiBrdge，避免不同联动程序互相降级覆盖。
+切换包体时，如果只有一个 `Sinmai.exe` 正在运行，插件会优先采用该进程所在的 `Package` 并更新旧配置路径。DGHub 当前插件接口不支持自定义操作按钮，因此使用会自动复位的确认开关。配置页的“启动检查”会显示 DLL 检测结果，并从 GitHub `XiaoLan9999/maimai-dghub-link` 检查插件版本；发现更新时会给出对应 Release 地址。插件也会保留由兼容程序安装的更高版本 XiaoLanMaiBrdge，避免不同联动程序互相降级覆盖。
 
 如需手动安装，可以从插件 ZIP 的 `payload` 目录提取 `XiaoLanMaiBrdge.dll` 和 `XiaoLanMaiBrdge.ini`，分别复制到 `Package/Mods` 与 `Package`。
 
@@ -152,7 +153,7 @@ curl.exe -N http://127.0.0.1:8891/events
 
 ## 测试
 
-仓库包含 SSE/WebSocket 端到端测试、自动安装器的识别/备份/升级测试、发布 ZIP 的结构与哈希检查，以及针对多个包体版本的判定钩子编译检查。
+仓库包含 SSE/WebSocket 端到端测试、只读检测与确认安装/备份/升级测试、GitHub 更新清单校验、发布 ZIP 的结构与哈希检查，以及针对多个包体版本的判定钩子编译检查。
 
 ## 许可证
 

@@ -18,22 +18,23 @@ The bridge uses Harmony to hook the game's own `JudgeResultSt.UpdateScore` entry
 
 ## Installation
 
-1. Import `maimai_link-1.4.6.zip` in DGHub and enable the plugin.
-2. If the game is already running, the plugin detects its `Package` directory and installs the bundled bridge automatically. Restart the game once so MelonLoader can load it.
-3. If the game isn't running or automatic detection doesn't find it, open the plugin configuration and select the directory that contains `Sinmai.exe` under **Game Package directory**. Installation starts immediately.
+1. Import `maimai_link-1.4.7.zip` in DGHub and enable the plugin.
+2. Select the `Package` directory containing `Sinmai.exe`. The plugin immediately performs a read-only bridge DLL check.
+3. If Startup Check reports a missing or old bridge, fully exit the game and enable **Confirm bridge DLL installation/update**. The switch resets after a successful installation.
 
-No manual DLL copy is required. The installer:
+No manual DLL copy is required. The safe installer:
 
+- only detects by default and never writes silently in the background;
 - verifies the bundled bridge with SHA-256 before installation;
 - installs `XiaoLanMaiBrdge.dll` to `Package/Mods` and creates `XiaoLanMaiBrdge.ini` only when it is missing;
 - preserves an existing INI file during upgrades;
 - backs up replaced files under `Package/XiaoLanMaiBrdge.backups/<timestamp>`;
 - migrates the legacy `MaiDGBridge` DLL, INI, and marker, then removes the legacy files so only one bridge is loaded;
-- never replaces an older DLL while that game instance is running.
+- never creates, replaces, or deletes bridge files while the game is running.
 
 Automatic detection only checks running processes named `Sinmai.exe`; it doesn't scan whole drives. DGHub and the game can subsequently be started in either order because the plugin reconnects automatically.
 
-When switching packages, the single running `Sinmai.exe` takes precedence over a stale configured path and the plugin persists the newly selected `Package`. DGHub's current external-plugin SDK does not expose custom action buttons; the existing **Startup Check** entry opens the live **maimai DX Bridge Check**, which is refreshed automatically every three seconds. Compatible newer XiaoLanMaiBrdge builds installed by another integration are retained instead of being downgraded back and forth.
+When switching packages, the single running `Sinmai.exe` takes precedence over a stale configured path and the plugin persists the newly selected `Package`. DGHub's current external-plugin SDK does not expose custom action buttons, so installation uses a self-resetting confirmation switch. **Startup Check** shows the live DLL status and checks the `XiaoLan9999/maimai-dghub-link` GitHub manifest for plugin updates, including the matching Release URL. Compatible newer XiaoLanMaiBrdge builds installed by another integration are retained instead of being downgraded back and forth.
 
 For manual fallback, extract `payload/XiaoLanMaiBrdge.dll` and `payload/XiaoLanMaiBrdge.ini` from the plugin ZIP, then copy them to `Package/Mods` and `Package` respectively.
 
@@ -161,7 +162,8 @@ The repository includes:
 
 - a loopback HTTP/SSE bridge harness;
 - a DGHub WebSocket and SSE integration test;
-- an automatic installer test covering detection, idempotence, running-game deferral, backup, and upgrade;
+- read-only detection and confirmed install tests covering runtime deferral, backup, and upgrade;
+- a GitHub update-manifest validation test;
 - a distributable ZIP structure, size, metadata, and payload hash test;
 - compile-time hook checks that can be run against locally owned package versions.
 

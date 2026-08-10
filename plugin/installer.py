@@ -30,6 +30,9 @@ def _result(
     restart_required=False,
     game_running=False,
     backup="",
+    installed_version="",
+    available_version="",
+    needs_update=False,
 ):
     return {
         "state": state,
@@ -43,6 +46,9 @@ def _result(
         "restart_required": restart_required,
         "game_running": game_running,
         "backup": backup,
+        "installed_version": installed_version,
+        "available_version": available_version,
+        "needs_update": needs_update,
     }
 
 
@@ -287,6 +293,131 @@ def _version_at_least(installed, required):
     )
 
 
+def inspect_bridge_installation(
+    plugin_root,
+    configured_path="",
+    auto_detect=True,
+    running_packages=None,
+):
+    configured = str(configured_path or "").strip()
+    configured_package = resolve_package_path(configured)
+    detected = False
+
+    if running_packages is None:
+        running_packages = find_running_game_packages()
+    else:
+        running_packages = [
+            item for item in (resolve_package_path(path) for path in running_packages) if item
+        ]
+
+    package = configured_package
+    if auto_detect:
+        if len(running_packages) == 1:
+            package = running_packages[0]
+            detected = configured_package is None or not _same_path(
+                configured_package, package
+            )
+        elif len(running_packages) > 1:
+            configured_is_running = configured_package is not None and any(
+                _same_path(configured_package, item) for item in running_packages
+            )
+            if not configured_is_running:
+                return _result(
+                    "warn",
+                    "检测到多个正在运行的游戏，无法确定要检查的包体",
+                    "请只保留一个游戏运行，或填写其中一个 Package 目录",
+                    path_state="warn",
+                    path_detail="检测到多个 Sinmai.exe，无法确定当前包体",
+                )
+
+    if package is None and configured:
+        return _result(
+            "fail",
+            "游戏目录无效，无法检测桥接 DLL",
+            "请选择包含 Sinmai.exe 的 Package 目录，或启动游戏让插件重新识别",
+            path_state="fail",
+            path_detail="配置的目录中未找到 Sinmai.exe",
+        )
+    if package is None:
+        return _result(
+            "pending",
+            "等待确定游戏目录",
+            "启动一次游戏即可自动识别，或在插件配置中填写 Package 目录",
+        )
+
+    package_running = any(_same_path(package, item) for item in running_packages)
+    path_detail = "已识别：" + package
+    try:
+        descriptor, _payload_dll, _payload_ini, payload_hash = _load_payload(plugin_root)
+    except Exception as exc:
+        return _result(
+            "fail",
+            "插件内置桥接文件不可用：" + str(exc),
+            "请重新导入官方插件 ZIP",
+            package=package,
+            path_state="ok",
+            path_detail=path_detail,
+            detected=detected,
+            game_running=package_running,
+        )
+
+    required_version = str(descriptor.get("bridge_version", ""))
+    dll_destination = os.path.join(package, "Mods", DLL_NAME)
+    ini_destination = os.path.join(package, INI_NAME)
+    destination_hash = _sha256(dll_destination) if os.path.isfile(dll_destination) else ""
+    installed_marker = _read_installed_marker(package, destination_hash)
+    installed_version = str(installed_marker.get("bridge_version", ""))
+    legacy_present = any(os.path.isfile(path) for path in _legacy_paths(package))
+    compatible = (
+        destination_hash == payload_hash
+        or (
+            installed_marker
+            and _version_at_least(installed_version, required_version)
+        )
+    ) and not legacy_present
+
+    if compatible and os.path.isfile(ini_destination):
+        active_version = installed_version or required_version
+        return _result(
+            "ok",
+            "XiaoLanMaiBrdge {0} 已是最新版".format(active_version),
+            "检测仅校验文件，不会在后台覆盖 DLL",
+            package=package,
+            path_state="ok",
+            path_detail=path_detail,
+            detected=detected,
+            installed=True,
+            game_running=package_running,
+            installed_version=active_version,
+            available_version=required_version,
+        )
+
+    if compatible:
+        detail = "桥接 DLL 已是最新版，但配置文件缺失"
+    elif not destination_hash and not legacy_present:
+        detail = "未检测到 XiaoLanMaiBrdge DLL"
+    else:
+        if legacy_present and not installed_version:
+            installed_version = "旧版 MaiDGBridge"
+        detail = "检测到旧版或不匹配的桥接 DLL"
+    hint = "在插件配置中勾选“确认安装/更新桥接 DLL”"
+    if package_running:
+        hint += "；游戏运行中不会写入，退出后再完成"
+    return _result(
+        "warn",
+        detail,
+        hint,
+        package=package,
+        path_state="ok",
+        path_detail=path_detail,
+        detected=detected,
+        game_running=package_running,
+        installed_version=installed_version,
+        available_version=required_version,
+        needs_update=True,
+    )
+
+
 def ensure_bridge_installed(
     plugin_root,
     configured_path="",
@@ -370,6 +501,18 @@ def ensure_bridge_installed(
     )
     if (destination_hash == payload_hash or compatible_newer_build) and not legacy_present:
         if not os.path.isfile(ini_destination) and auto_install:
+            if package_running:
+                return _result(
+                    "warn",
+                    "桥接配置缺失；游戏运行中，暂缓写入",
+                    "完全退出游戏后会继续处理",
+                    package=package,
+                    path_state="ok",
+                    path_detail=path_detail,
+                    detected=detected,
+                    installed=True,
+                    game_running=True,
+                )
             try:
                 _atomic_copy(payload_ini, ini_destination)
             except OSError as exc:
@@ -399,8 +542,8 @@ def ensure_bridge_installed(
     if not auto_install:
         return _result(
             "idle",
-            "自动安装已关闭",
-            "开启自动安装后会备份旧文件并安装内置桥接",
+            "尚未确认安装或更新",
+            "确认后会备份旧文件并安装内置桥接",
             package=package,
             path_state="ok",
             path_detail=path_detail,
@@ -408,11 +551,11 @@ def ensure_bridge_installed(
             game_running=package_running,
         )
 
-    if (destination_hash or legacy_present) and package_running:
+    if package_running:
         return _result(
             "warn",
-            "检测到旧版桥接；游戏运行中，暂缓更新",
-            "关闭游戏后插件会自动完成更新并备份旧文件",
+            "游戏运行中，暂缓安装或更新桥接",
+            "完全退出游戏后会按本次确认继续处理",
             package=package,
             path_state="ok",
             path_detail=path_detail,
