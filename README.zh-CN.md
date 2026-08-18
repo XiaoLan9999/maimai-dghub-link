@@ -18,7 +18,7 @@ Sinmai / MelonLoader
 
 ## 安装
 
-1. 在 DGHub 中导入 `maimai_link-1.4.7.zip`，然后启用插件。
+1. 在 DGHub 中导入 `maimai_link-1.4.8.zip`，然后启用插件。
 2. 在插件配置中选择包含 `Sinmai.exe` 的 `Package` 目录；插件会立即只读检测桥接 DLL。
 3. 如果启动检查提示缺失或版本较旧，先完全退出游戏，再勾选“确认安装/更新桥接 DLL”。安装成功后该开关会自动关闭。
 
@@ -31,6 +31,8 @@ Sinmai / MelonLoader
 - 将被替换的旧文件备份到 `Package/XiaoLanMaiBrdge.backups/<时间戳>`；
 - 自动迁移旧 `MaiDGBridge` DLL、INI 和安装标记，随后删除旧文件，确保游戏只加载一个桥接；
 - 游戏运行中不创建、覆盖或删除任何桥接文件；确认会保留到退出游戏后执行。
+
+内置桥接 `1.4.16` 增加进程内单实例保护、反射成员缓存，并按 `PublishIntervalMs` 合并实时判定事件；判定计数仍逐个累计，结算前会强制发送最终值。
 
 自动识别只检查名为 `Sinmai.exe` 的运行进程，不会扫描整块硬盘。完成首次安装后，DGHub 和游戏的启动顺序不限，插件会自动重连。
 

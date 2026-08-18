@@ -33,11 +33,11 @@ def opener_for(value):
     return open_url
 
 
-def manifest(version="1.4.7"):
+def manifest(version="1.4.8"):
     return {
         "schema_version": 1,
         "plugin_version": version,
-        "bridge_version": "1.4.15",
+        "bridge_version": "1.4.16",
         "release_url": (
             "https://github.com/XiaoLan9999/maimai-dghub-link/releases/tag/v{0}"
         ).format(version),
@@ -47,7 +47,7 @@ def manifest(version="1.4.7"):
 def main():
     available = check_for_updates("1.4.6", opener=opener_for(manifest()))
     assert available["state"] == "update", available
-    current = check_for_updates("1.4.7", opener=opener_for(manifest()))
+    current = check_for_updates("1.4.8", opener=opener_for(manifest()))
     assert current["state"] == "current", current
 
     invalid = manifest()

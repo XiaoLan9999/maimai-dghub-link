@@ -85,6 +85,16 @@ def main():
         assert current["state"] == "ok", current
         assert not current["needs_update"], current
 
+        (package / "Mods" / "MaiDGBridge.dll").write_bytes(b"late legacy bridge")
+        conflict = ensure_bridge_installed(
+            str(plugin), str(package), auto_detect=False, running_packages=[]
+        )
+        assert conflict["state"] == "ok", conflict
+        assert not (package / "Mods" / "MaiDGBridge.dll").exists()
+        assert (
+            pathlib.Path(conflict["backup"]) / "Mods" / "MaiDGBridge.dll"
+        ).read_bytes() == b"late legacy bridge"
+
         write_payload(plugin, "1.2.0", b"equivalent bridge build")
         equivalent = ensure_bridge_installed(
             str(plugin), str(package), auto_detect=False, running_packages=[]

@@ -18,7 +18,7 @@ The bridge uses Harmony to hook the game's own `JudgeResultSt.UpdateScore` entry
 
 ## Installation
 
-1. Import `maimai_link-1.4.7.zip` in DGHub and enable the plugin.
+1. Import `maimai_link-1.4.8.zip` in DGHub and enable the plugin.
 2. Select the `Package` directory containing `Sinmai.exe`. The plugin immediately performs a read-only bridge DLL check.
 3. If Startup Check reports a missing or old bridge, fully exit the game and enable **Confirm bridge DLL installation/update**. The switch resets after a successful installation.
 
@@ -31,6 +31,10 @@ No manual DLL copy is required. The safe installer:
 - backs up replaced files under `Package/XiaoLanMaiBrdge.backups/<timestamp>`;
 - migrates the legacy `MaiDGBridge` DLL, INI, and marker, then removes the legacy files so only one bridge is loaded;
 - never creates, replaces, or deletes bridge files while the game is running.
+
+Bundled bridge `1.4.16` adds a process-wide single-instance guard, caches
+reflected members, and batches live judgement events by `PublishIntervalMs`.
+Every judgement is still counted and pending totals are flushed at result.
 
 Automatic detection only checks running processes named `Sinmai.exe`; it doesn't scan whole drives. DGHub and the game can subsequently be started in either order because the plugin reconnects automatically.
 

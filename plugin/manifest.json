@@ -1,7 +1,7 @@
 {
   "id": "maimai_link",
   "name": "maimai DX · DGHub 联动",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "sdk": "1",
   "author": "XiaoLan9999",
   "description": "接收本机 maimai DX 实时数据并触发 DGHub 郊狼效果。VRChat OSC 由独立软件 maimai-vrchat-osc 负责。",
