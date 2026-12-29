@@ -496,10 +496,10 @@ def ensure_bridge_installed(
     installed_marker = _read_installed_marker(package, destination_hash)
     installed_version = str(installed_marker.get("bridge_version", ""))
     required_version = str(descriptor.get("bridge_version", ""))
-    compatible_newer_build = installed_marker and _version_at_least(
+    compatible_build = installed_marker and _version_at_least(
         installed_version, required_version
     )
-    if (destination_hash == payload_hash or compatible_newer_build) and not legacy_present:
+    if (destination_hash == payload_hash or compatible_build) and not legacy_present:
         if not os.path.isfile(ini_destination) and auto_install:
             if package_running:
                 return _result(
@@ -527,7 +527,7 @@ def ensure_bridge_installed(
                     installed=True,
                     game_running=package_running,
                 )
-        active_version = installed_version if compatible_newer_build else required_version
+        active_version = installed_version if compatible_build else required_version
         return _result(
             "ok",
             "XiaoLanMaiBrdge {0} 已安装".format(active_version),
@@ -566,11 +566,14 @@ def ensure_bridge_installed(
     backup = ""
     try:
         backup = _backup_existing(package)
-        _atomic_copy(payload_dll, dll_destination)
+        # Cleanup of legacy files is independent from replacing the active build.
+        if not compatible_build:
+            _atomic_copy(payload_dll, dll_destination)
         if not os.path.isfile(ini_destination):
             legacy_ini = os.path.join(package, LEGACY_INI_NAME)
             _atomic_copy(legacy_ini if os.path.isfile(legacy_ini) else payload_ini, ini_destination)
-        _write_marker(package, descriptor, payload_hash, backup)
+        if not compatible_build:
+            _write_marker(package, descriptor, payload_hash, backup)
         _remove_legacy_install(package)
     except OSError as exc:
         return _result(

@@ -200,6 +200,19 @@ async def main():
     source = SseClient(loop, event_queue)
     last_counts = {1: None, 2: None}
     install_wakeup = asyncio.Event()
+    inspected_target = None
+    approved_target = None
+
+    def apply_install_confirmation(enabled):
+        nonlocal approved_target
+        if not enabled:
+            approved_target = None
+        elif not cfg["install_bridge_now"]:
+            # Only the last target shown to this host can be approved. A stale
+            # saved flag on startup is not proof of confirmation for a new path.
+            approved_target = inspected_target
+        cfg["install_bridge_now"] = bool(enabled)
+
     install_state = {
         "state": "pending",
         "detail": "等待识别游戏目录",
@@ -306,19 +319,33 @@ async def main():
         }, ensure_ascii=False))
 
     async def installer_loop(ws):
-        nonlocal install_state
+        nonlocal install_state, inspected_target
         logged_backup = ""
         while True:
+            install_wakeup.clear()
             try:
+                options = (cfg["game_package"], bool(cfg["auto_detect_game"]))
                 inspection = await asyncio.to_thread(
-                    inspect_bridge_installation,
-                    plugin_root,
-                    cfg["game_package"],
-                    bool(cfg["auto_detect_game"]),
+                    inspect_bridge_installation, plugin_root, *options
                 )
+                if options != (cfg["game_package"], bool(cfg["auto_detect_game"])):
+                    continue  # Discard a stale inspection after a settings change.
                 result = inspection
+                package = inspection.get("package")
+                version = inspection.get("available_version")
+                inspected_target = (
+                    (os.path.normcase(os.path.realpath(package)), version)
+                    if package and version and inspection.get("needs_update") else None
+                )
                 approved = bool(cfg["install_bridge_now"])
-                if approved and inspection.get("needs_update"):
+                if approved and (not approved_target or approved_target != inspected_target):
+                    apply_install_confirmation(False)
+                    await ws.send(json.dumps({
+                        "op": "set_config", "key": "install_bridge_now", "value": False,
+                    }))
+                    if inspection.get("needs_update"):
+                        result["hint"] = "安装目录或版本已变更或尚未确认，请核对后重新确认"
+                elif approved:
                     result = await asyncio.to_thread(
                         ensure_bridge_installed,
                         plugin_root,
@@ -327,19 +354,12 @@ async def main():
                         True,
                     )
                     if result.get("state") in ("ok", "fail"):
-                        cfg["install_bridge_now"] = False
+                        apply_install_confirmation(False)
                         await ws.send(json.dumps({
                             "op": "set_config",
                             "key": "install_bridge_now",
                             "value": False,
                         }, ensure_ascii=False))
-                elif approved and inspection.get("state") == "ok":
-                    cfg["install_bridge_now"] = False
-                    await ws.send(json.dumps({
-                        "op": "set_config",
-                        "key": "install_bridge_now",
-                        "value": False,
-                    }, ensure_ascii=False))
             except Exception as exc:
                 result = {
                     "state": "fail",
@@ -354,7 +374,7 @@ async def main():
                     "backup": "",
                 }
                 if cfg.get("install_bridge_now"):
-                    cfg["install_bridge_now"] = False
+                    apply_install_confirmation(False)
                     await ws.send(json.dumps({
                         "op": "set_config",
                         "key": "install_bridge_now",
@@ -382,7 +402,6 @@ async def main():
                 await log(ws, "info", "桥接旧文件已备份到 " + backup)
             await report(ws)
 
-            install_wakeup.clear()
             try:
                 await asyncio.wait_for(install_wakeup.wait(), timeout=3.0)
             except asyncio.TimeoutError:
@@ -585,7 +604,9 @@ async def main():
                 if operation == "config":
                     data = message.get("data", {})
                     for key in cfg:
-                        if key in data:
+                        if key == "install_bridge_now" and key in data:
+                            apply_install_confirmation(data[key])
+                        elif key in data:
                             cfg[key] = data[key]
                     source.start(str(cfg["endpoint"]))
                     install_wakeup.set()
@@ -593,7 +614,10 @@ async def main():
                 elif operation == "config_changed":
                     key = message.get("key")
                     if key in cfg:
-                        cfg[key] = message.get("value")
+                        if key == "install_bridge_now":
+                            apply_install_confirmation(message.get("value"))
+                        else:
+                            cfg[key] = message.get("value")
                         if key == "endpoint":
                             source.start(str(cfg["endpoint"]))
                         elif key in (

@@ -177,6 +177,25 @@ def main():
         assert newer_inspection["state"] == "ok", newer_inspection
         assert newer_inspection["installed_version"] == "1.4.10", newer_inspection
 
+        # A legacy file must not make an already compatible build replaceable.
+        marker = other_package / "XiaoLanMaiBrdge.dghub.json"
+        original_marker = marker.read_bytes()
+        legacy = other_package / "Mods" / "MaiDGBridge.dll"
+        legacy.write_bytes(b"old bridge")
+        for running in ([str(other_package)], []):
+            cleaned = ensure_bridge_installed(
+                str(plugin), str(other_package), auto_detect=False, running_packages=running
+            )
+            assert (other_package / "Mods" / "XiaoLanMaiBrdge.dll").read_bytes() == newer_dll
+            assert marker.read_bytes() == original_marker
+            assert legacy.exists() == bool(running)
+        assert cleaned["state"] == "ok"
+        assert (pathlib.Path(cleaned["backup"]) / "Mods" / legacy.name).read_bytes() == b"old bridge"
+        again = ensure_bridge_installed(
+            str(plugin), str(other_package), auto_detect=False, running_packages=[]
+        )
+        assert again["state"] == "ok" and not again["backup"]
+
     print("installer ok: read-only detection, explicit install, no runtime writes, backup")
 
 
